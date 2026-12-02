@@ -13,6 +13,7 @@ import (
 )
 
 func TestAccDestinationHttpDataSource_Filters(t *testing.T) {
+	t.Skip("Requires a pre-created token credential, hardcoded credential_id is not available in CI")
 	dataSourceName := "data.bloxone_cdc_destination_https.test"
 	resourceName := "bloxone_cdc_destination_http.test"
 	name := acctest.RandomNameWithPrefix("destination-http")
@@ -36,6 +37,7 @@ func TestAccDestinationHttpDataSource_Filters(t *testing.T) {
 }
 
 func TestAccDestinationHttpDataSource_TagFilters(t *testing.T) {
+	t.Skip("Requires a pre-created token credential, hardcoded credential_id is not available in CI")
 	dataSourceName := "data.bloxone_cdc_destination_https.test"
 	resourceName := "bloxone_cdc_destination_http.test"
 	name := acctest.RandomNameWithPrefix("destination-http")

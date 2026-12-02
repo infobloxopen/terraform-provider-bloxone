@@ -17,6 +17,7 @@ import (
 )
 
 func TestAccDestinationHttpResource_basic(t *testing.T) {
+	t.Skip("Requires a pre-created token credential, hardcoded credential_id is not available in CI")
 	var resourceName = "bloxone_cdc_destination_http.test"
 	var v cdc.DestinationHttp
 	name := acctest.RandomNameWithPrefix("destination-http")
@@ -51,6 +52,7 @@ func TestAccDestinationHttpResource_basic(t *testing.T) {
 }
 
 func TestAccDestinationHttpResource_disappears(t *testing.T) {
+	t.Skip("Requires a pre-created token credential, hardcoded credential_id is not available in CI")
 	resourceName := "bloxone_cdc_destination_http.test"
 	var v cdc.DestinationHttp
 	name := acctest.RandomNameWithPrefix("destination-http")
@@ -73,6 +75,7 @@ func TestAccDestinationHttpResource_disappears(t *testing.T) {
 }
 
 func TestAccDestinationHttpResource_Address(t *testing.T) {
+	t.Skip("Requires a pre-created token credential, hardcoded credential_id is not available in CI")
 	var resourceName = "bloxone_cdc_destination_http.test_address"
 	var v cdc.DestinationHttp
 	name := acctest.RandomNameWithPrefix("destination-http")
@@ -103,6 +106,7 @@ func TestAccDestinationHttpResource_Address(t *testing.T) {
 }
 
 func TestAccDestinationHttpResource_Description(t *testing.T) {
+	t.Skip("Requires a pre-created token credential, hardcoded credential_id is not available in CI")
 	var resourceName = "bloxone_cdc_destination_http.test_description"
 	var v cdc.DestinationHttp
 	name := acctest.RandomNameWithPrefix("destination-http")
@@ -133,6 +137,7 @@ func TestAccDestinationHttpResource_Description(t *testing.T) {
 }
 
 func TestAccDestinationHttpResource_Enabled(t *testing.T) {
+	t.Skip("Requires a pre-created token credential, hardcoded credential_id is not available in CI")
 	var resourceName = "bloxone_cdc_destination_http.test_enabled"
 	var v cdc.DestinationHttp
 	name := acctest.RandomNameWithPrefix("destination-http")
@@ -163,6 +168,7 @@ func TestAccDestinationHttpResource_Enabled(t *testing.T) {
 }
 
 func TestAccDestinationHttpResource_OutputDataFormat(t *testing.T) {
+	t.Skip("Requires a pre-created token credential, hardcoded credential_id is not available in CI")
 	var resourceName = "bloxone_cdc_destination_http.test_output_data_format"
 	var v cdc.DestinationHttp
 	name := acctest.RandomNameWithPrefix("destination-http")
@@ -193,6 +199,7 @@ func TestAccDestinationHttpResource_OutputDataFormat(t *testing.T) {
 }
 
 func TestAccDestinationHttpResource_Name(t *testing.T) {
+	t.Skip("Requires a pre-created token credential, hardcoded credential_id is not available in CI")
 	var resourceName = "bloxone_cdc_destination_http.test_name"
 	var v cdc.DestinationHttp
 	name := acctest.RandomNameWithPrefix("destination-http")
@@ -223,6 +230,7 @@ func TestAccDestinationHttpResource_Name(t *testing.T) {
 }
 
 func TestAccDestinationHttpResource_Tags(t *testing.T) {
+	t.Skip("Requires a pre-created token credential, hardcoded credential_id is not available in CI")
 	var resourceName = "bloxone_cdc_destination_http.test_tags"
 	var v cdc.DestinationHttp
 	name := acctest.RandomNameWithPrefix("destination-http")
@@ -259,6 +267,7 @@ func TestAccDestinationHttpResource_Tags(t *testing.T) {
 }
 
 func TestAccDestinationHttpResource_TransportProtocol(t *testing.T) {
+	t.Skip("Requires a pre-created token credential, hardcoded credential_id is not available in CI")
 	var resourceName = "bloxone_cdc_destination_http.test_transport_protocol"
 	var v cdc.DestinationHttp
 	name := acctest.RandomNameWithPrefix("destination-http")
