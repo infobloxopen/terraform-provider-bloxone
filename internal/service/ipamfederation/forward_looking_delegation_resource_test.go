@@ -485,37 +485,28 @@ func testAccCheckForwardLookingDelegationConverted(ctx context.Context, v *ipamf
 			return errors.New("forward looking delegation id is not set")
 		}
 		filter := fmt.Sprintf("address=='%s' and cidr==%d", address, cidr)
-		deadline := time.Now().Add(3 * time.Minute)
-		var lastErr error
-		for {
-			lastErr = nil
+		return resource.RetryContext(ctx, 3*time.Minute, func() *resource.RetryError {
 			_, httpRes, err := acctest.BloxOneClient.IPAMFederationAPI.
 				ForwardLookingDelegationAPI.
 				Read(ctx, *v.Id).
 				Execute()
-			fldGone := err != nil && httpRes != nil && httpRes.StatusCode == http.StatusNotFound
-			if !fldGone {
-				lastErr = fmt.Errorf("forward looking delegation %s still exists (read error: %v)", *v.Id, err)
-			} else {
-				apiRes, _, err := acctest.BloxOneClient.IPAMFederationAPI.
-					DelegationAPI.
-					List(ctx).
-					Filter(filter).
-					Execute()
-				switch {
-				case err != nil:
-					lastErr = err
-				case len(apiRes.GetResults()) == 0:
-					lastErr = fmt.Errorf("no delegation found for %s/%d after the forward looking delegation was converted", address, cidr)
-				default:
-					return nil
-				}
+			if err == nil || httpRes == nil || httpRes.StatusCode != http.StatusNotFound {
+				return resource.RetryableError(fmt.Errorf("forward looking delegation %s still exists (read error: %v)", *v.Id, err))
 			}
-			if time.Now().After(deadline) {
-				return lastErr
+
+			apiRes, _, err := acctest.BloxOneClient.IPAMFederationAPI.
+				DelegationAPI.
+				List(ctx).
+				Filter(filter).
+				Execute()
+			if err != nil {
+				return resource.RetryableError(err)
 			}
-			time.Sleep(5 * time.Second)
-		}
+			if len(apiRes.GetResults()) == 0 {
+				return resource.RetryableError(fmt.Errorf("no delegation found for %s/%d after the forward looking delegation was converted", address, cidr))
+			}
+			return nil
+		})
 	}
 }
 
