@@ -100,6 +100,24 @@ func (r *ForwardLookingDelegationResource) Read(ctx context.Context, req resourc
 		Execute()
 	if err != nil {
 		if httpRes != nil && httpRes.StatusCode == http.StatusNotFound {
+			// The platform automatically converts a Forward Looking Delegation into a
+			// Delegation once the network is provisioned, after which the FLD id returns 404.
+			// If a Delegation exists for the same address/cidr, keep the last known state
+			// instead of removing it, so that Terraform does not try to re-create the FLD.
+			converted, convErr := r.convertedToDelegation(ctx, data.Address.ValueString(), data.Cidr.ValueInt64())
+			if convErr != nil {
+				resp.Diagnostics.AddError("Client Error", fmt.Sprintf("ForwardLookingDelegation %s was not found and checking for a converted Delegation failed, got error: %s", data.Id.ValueString(), convErr))
+				return
+			}
+			if converted {
+				resp.Diagnostics.AddWarning(
+					"ForwardLookingDelegation converted to Delegation",
+					fmt.Sprintf("ForwardLookingDelegation %s (%s/%d) has been converted to a Delegation by the platform. "+
+						"The last known state is retained. You may want to stop managing this resource in Terraform",
+						data.Id.ValueString(), data.Address.ValueString(), data.Cidr.ValueInt64()),
+				)
+				return
+			}
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -114,6 +132,25 @@ func (r *ForwardLookingDelegationResource) Read(ctx context.Context, req resourc
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
+// convertedToDelegation reports whether a Delegation exists for the given address and cidr,
+// which indicates that a Forward Looking Delegation was converted by the platform.
+func (r *ForwardLookingDelegationResource) convertedToDelegation(ctx context.Context, address string, cidr int64) (bool, error) {
+	if address == "" {
+		return false, nil
+	}
+	filter := fmt.Sprintf("address=='%s' and cidr==%d", address, cidr)
+	apiRes, _, err := r.client.IPAMFederationAPI.
+		DelegationAPI.
+		List(ctx).
+		Filter(filter).
+		Limit(1).
+		Execute()
+	if err != nil {
+		return false, err
+	}
+	return len(apiRes.GetResults()) > 0, nil
+}
+
 func (r *ForwardLookingDelegationResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var data ForwardLookingDelegationModel
 
@@ -124,12 +161,22 @@ func (r *ForwardLookingDelegationResource) Update(ctx context.Context, req resou
 		return
 	}
 
-	apiRes, _, err := r.client.IPAMFederationAPI.
+	apiRes, httpRes, err := r.client.IPAMFederationAPI.
 		ForwardLookingDelegationAPI.
 		Update(ctx, data.Id.ValueString()).
 		Body(*data.Expand(ctx, &resp.Diagnostics, false)).
 		Execute()
 	if err != nil {
+		if httpRes != nil && httpRes.StatusCode == http.StatusNotFound {
+			if converted, convErr := r.convertedToDelegation(ctx, data.Address.ValueString(), data.Cidr.ValueInt64()); convErr == nil && converted {
+				resp.Diagnostics.AddError(
+					"ForwardLookingDelegation converted to Delegation",
+					fmt.Sprintf("ForwardLookingDelegation %s has been converted to a Delegation and can no longer be updated. "+
+						"You may want to stop managing this resource in Terraform.", data.Id.ValueString()),
+				)
+				return
+			}
+		}
 		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to update ForwardLookingDelegation, got error: %s", err))
 		return
 	}

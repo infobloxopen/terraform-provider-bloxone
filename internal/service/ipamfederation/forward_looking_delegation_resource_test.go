@@ -8,7 +8,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -143,6 +145,56 @@ func TestAccForwardLookingDelegationResource_disappears(t *testing.T) {
 				),
 				ExpectNonEmptyPlan: true,
 			},
+		},
+	})
+}
+
+// TestAccForwardLookingDelegationResource_ConvertedToDelegation verifies that once the platform converts
+// a Forward Looking Delegation into a Delegation, Terraform keeps the FLD in state instead of planning
+// to re-create it. The conversion is triggered by creating an Address Block with the same CIDR in the
+// same Realm as the FLD.
+func TestAccForwardLookingDelegationResource_ConvertedToDelegation(t *testing.T) {
+	resourceName := "bloxone_federation_forward_looking_delegation.test"
+	var v ipamfederation.ForwardLookingDelegation
+	realmName := acctest.RandomNameWithPrefix("fld-realm")
+	spaceName := acctest.RandomNameWithPrefix("fld-space")
+	address := "10.90.0.0"
+	cidr := 16
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { acctest.PreCheck(t) },
+		ProtoV6ProviderFactories: acctest.ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			// Create the FLD
+			{
+				Config: testAccForwardLookingDelegationBasicConfig(realmName, address, cidr),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckForwardLookingDelegationExists(context.Background(), resourceName, &v),
+					resource.TestCheckResourceAttr(resourceName, "address", address),
+				),
+			},
+			// Create an Address Block with the same CIDR in the same Realm, which converts the FLD
+			// into a Delegation. The FLD must no longer exist in the API, a Delegation must exist
+			// for the same address/cidr, and the FLD must still be tracked in state.
+			{
+				Config: testAccForwardLookingDelegationConvertedConfig(realmName, spaceName, address, cidr),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckForwardLookingDelegationConverted(context.Background(), &v, address, cidr),
+					resource.TestCheckResourceAttrSet(resourceName, "id"),
+					resource.TestCheckResourceAttr(resourceName, "address", address),
+					resource.TestCheckResourceAttr(resourceName, "cidr", fmt.Sprintf("%d", cidr)),
+				),
+			},
+			// Refreshing again must not plan a re-create of the converted FLD
+			{
+				Config: testAccForwardLookingDelegationConvertedConfig(realmName, spaceName, address, cidr),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectEmptyPlan(),
+					},
+				},
+			},
+			// Delete testing automatically occurs in TestCase. Deleting the already converted FLD must not fail.
 		},
 	})
 }
@@ -426,6 +478,39 @@ func testAccCheckForwardLookingDelegationExists(ctx context.Context, resourceNam
 	}
 }
 
+// testAccCheckForwardLookingDelegationConverted waits for the platform to convert the FLD, i.e. the FLD is
+// no longer readable (404) and a Delegation exists for the same address and cidr.
+func testAccCheckForwardLookingDelegationConverted(ctx context.Context, v *ipamfederation.ForwardLookingDelegation, address string, cidr int) resource.TestCheckFunc {
+	return func(state *terraform.State) error {
+		if v.Id == nil {
+			return errors.New("forward looking delegation id is not set")
+		}
+		filter := fmt.Sprintf("address=='%s' and cidr==%d", address, cidr)
+		return retry.RetryContext(ctx, 3*time.Minute, func() *retry.RetryError {
+			_, httpRes, err := acctest.BloxOneClient.IPAMFederationAPI.
+				ForwardLookingDelegationAPI.
+				Read(ctx, *v.Id).
+				Execute()
+			if err == nil || httpRes == nil || httpRes.StatusCode != http.StatusNotFound {
+				return retry.RetryableError(fmt.Errorf("forward looking delegation %s still exists (read error: %v)", *v.Id, err))
+			}
+
+			apiRes, _, err := acctest.BloxOneClient.IPAMFederationAPI.
+				DelegationAPI.
+				List(ctx).
+				Filter(filter).
+				Execute()
+			if err != nil {
+				return retry.RetryableError(err)
+			}
+			if len(apiRes.GetResults()) == 0 {
+				return retry.RetryableError(fmt.Errorf("no delegation found for %s/%d after the forward looking delegation was converted", address, cidr))
+			}
+			return nil
+		})
+	}
+}
+
 func testAccCheckForwardLookingDelegationDestroy(ctx context.Context, v *ipamfederation.ForwardLookingDelegation) resource.TestCheckFunc {
 	// Verify the resource was destroyed
 	return func(state *terraform.State) error {
@@ -470,6 +555,24 @@ resource "bloxone_federation_forward_looking_delegation" "test" {
 }
 `, address, cidr)
 	return strings.Join([]string{testAccBaseWithFederatedRealm(realmName), config}, "")
+}
+
+// testAccForwardLookingDelegationConvertedConfig adds an Address Block with the same CIDR in the same
+// Realm as the FLD, which causes the platform to convert the FLD into a Delegation.
+func testAccForwardLookingDelegationConvertedConfig(realmName, spaceName, address string, cidr int) string {
+	config := fmt.Sprintf(`
+resource "bloxone_ipam_ip_space" "test" {
+    name = %q
+}
+
+resource "bloxone_ipam_address_block" "test" {
+    address          = %q
+    cidr             = %d
+    space            = bloxone_ipam_ip_space.test.id
+    federated_realms = [bloxone_federation_federated_realm.test.id]
+}
+`, spaceName, address, cidr)
+	return strings.Join([]string{testAccForwardLookingDelegationBasicConfig(realmName, address, cidr), config}, "")
 }
 
 func testAccForwardLookingDelegationWithoutAddress(realmName string, cidr int) string {
