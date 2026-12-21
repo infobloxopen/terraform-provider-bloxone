@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -485,13 +486,13 @@ func testAccCheckForwardLookingDelegationConverted(ctx context.Context, v *ipamf
 			return errors.New("forward looking delegation id is not set")
 		}
 		filter := fmt.Sprintf("address=='%s' and cidr==%d", address, cidr)
-		return resource.RetryContext(ctx, 3*time.Minute, func() *resource.RetryError {
+		return retry.RetryContext(ctx, 3*time.Minute, func() *retry.RetryError {
 			_, httpRes, err := acctest.BloxOneClient.IPAMFederationAPI.
 				ForwardLookingDelegationAPI.
 				Read(ctx, *v.Id).
 				Execute()
 			if err == nil || httpRes == nil || httpRes.StatusCode != http.StatusNotFound {
-				return resource.RetryableError(fmt.Errorf("forward looking delegation %s still exists (read error: %v)", *v.Id, err))
+				return retry.RetryableError(fmt.Errorf("forward looking delegation %s still exists (read error: %v)", *v.Id, err))
 			}
 
 			apiRes, _, err := acctest.BloxOneClient.IPAMFederationAPI.
@@ -500,10 +501,10 @@ func testAccCheckForwardLookingDelegationConverted(ctx context.Context, v *ipamf
 				Filter(filter).
 				Execute()
 			if err != nil {
-				return resource.RetryableError(err)
+				return retry.RetryableError(err)
 			}
 			if len(apiRes.GetResults()) == 0 {
-				return resource.RetryableError(fmt.Errorf("no delegation found for %s/%d after the forward looking delegation was converted", address, cidr))
+				return retry.RetryableError(fmt.Errorf("no delegation found for %s/%d after the forward looking delegation was converted", address, cidr))
 			}
 			return nil
 		})
